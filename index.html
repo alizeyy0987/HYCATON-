@@ -1,0 +1,249 @@
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>document</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <style>
+    body {
+      background: white;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 15px;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<div class="card shadow-lg p-4">
+
+  
+  <div id="loginPage">
+    <h3 class="text-center mb-3">Login</h3>
+    <input id="loginEmail" type="email" class="form-control mb-2" placeholder="Email">
+    <input id="loginPassword" type="password" class="form-control mb-3" placeholder="Password">
+    <button id="loginBtn" class="btn btn-primary w-100">Login</button>
+    <p class="text-center mt-3">
+      Don't have an account?
+      <a href="#" id="signupLink">Signup</a>
+    </p>
+  </div>
+
+
+  <div id="signupPage" class="hidden">
+    <h3 class="text-center mb-3">Signup</h3>
+    <input id="signupEmail" type="email" class="form-control mb-2" placeholder="Email">
+    <input id="signupPassword" type="password" class="form-control mb-3" placeholder="Password">
+    <button id="signupBtn" class="btn btn-success w-100">Create Account</button>
+    <p class="text-center mt-3">
+      Already have an account?
+      <a href="#" id="loginLink">Login</a>
+    </p>
+  </div>
+
+  
+  <div id="homePage" class="hidden text-center">
+    <h3>Welcome 🎉</h3>
+    <p id="userEmail" class="text-muted"></p>
+    <button id="logoutBtn" class="btn btn-danger w-100 mb-3">Logout</button>
+
+    <!-- NOTES CRUD -->
+    <input id="noteTitle" class="form-control mb-2" placeholder="Note title">
+    <textarea id="noteDesc" class="form-control mb-2" placeholder="Note description"></textarea>
+    <button id="addNoteBtn" class="btn btn-success w-100 mb-3">Add Note</button>
+    <ul id="notesList" class="list-group"></ul>
+  </div>
+
+</div>
+
+
+<script type="module">
+  import { createClient } from "https://esm.sh/@supabase/supabase-js";
+
+  
+  const SUPABASE_URL = "https://slzkrltxfuwpwnzlwdea.supabase.co";
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNsemtybHR4ZnV3cHduemx3ZGVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ0OTk0ODUsImV4cCI6MjA4MDA3NTQ4NX0.lVvwkQiyRDe8iUJBVF7Er0aylBxjiy4SoAEEgZ4X42c";
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  
+  const loginPage = document.getElementById("loginPage");
+  const signupPage = document.getElementById("signupPage");
+  const homePage = document.getElementById("homePage");
+  const userEmail = document.getElementById("userEmail");
+
+  const loginBtn = document.getElementById("loginBtn");
+  const signupBtn = document.getElementById("signupBtn");
+  const logoutBtn = document.getElementById("logoutBtn");
+  const signupLink = document.getElementById("signupLink");
+  const loginLink = document.getElementById("loginLink");
+
+  const noteTitle = document.getElementById("noteTitle");
+  const noteDesc = document.getElementById("noteDesc");
+  const addNoteBtn = document.getElementById("addNoteBtn");
+  const notesList = document.getElementById("notesList");
+
+  
+  function showHome(email) {
+    loginPage.classList.add("hidden");
+    signupPage.classList.add("hidden");
+    homePage.classList.remove("hidden");
+    userEmail.innerText = email;
+    fetchNotes();
+  }
+
+  function showLogin() {
+    signupPage.classList.add("hidden");
+    homePage.classList.add("hidden");
+    loginPage.classList.remove("hidden");
+  }
+
+  function showSignup() {
+    loginPage.classList.add("hidden");
+    signupPage.classList.remove("hidden");
+  }
+
+  async function signup() {
+    const email = document.getElementById("signupEmail").value;
+    const password = document.getElementById("signupPassword").value;
+
+    const { error } = await supabase.auth.signUp({ email, password });
+
+    if (error) alert(error.message);
+    else {
+      alert("Signup successful! Login now.");
+      showLogin();
+    }
+  }
+
+  async function login() {
+    const email = document.getElementById("loginEmail").value;
+    const password = document.getElementById("loginPassword").value;
+
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+
+    if (error) alert(error.message);
+    else showHome(data.user.email);
+  }
+
+  async function logout() {
+    await supabase.auth.signOut();
+    showLogin();
+  }
+
+  
+  async function addNote() {
+    const { data: { session } } = await supabase.auth.getSession();
+
+    if (!session) {
+      alert("User not logged in");
+      return;
+    }
+
+    const user = session.user;
+    const title = noteTitle.value.trim();
+    const description = noteDesc.value.trim();
+
+    if (!title || !description) {
+      alert("Please enter title and description!");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("notes")
+      .insert({
+        user_id: user.id,
+        title,
+        description
+      });
+
+    if (error) alert(error.message);
+    else {
+      noteTitle.value = "";
+      noteDesc.value = "";
+      fetchNotes();
+    }
+  }
+
+  async function fetchNotes() {
+    const { data: { session } } = await supabase.auth.getSession();
+
+    if (!session) return;
+
+    const userId = session.user.id;
+
+    const { data, error } = await supabase
+      .from("notes")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    notesList.innerHTML = "";
+    data.forEach(note => {
+      notesList.innerHTML += `
+        <li class="list-group-item d-flex justify-content-between align-items-start">
+          <div>
+            <h6>${note.title}</h6>
+            <p>${note.description}</p>
+          </div>
+          <button class="btn btn-sm btn-danger" onclick="deleteNote('${note.id}')">Delete</button>
+        </li>
+      `;
+    });
+  }
+
+  async function deleteNote(id) {
+    const { data: { session } } = await supabase.auth.getSession();
+
+    if (!session) {
+      alert("User not logged in");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("notes")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", session.user.id);
+
+    if (error) alert(error.message);
+    else fetchNotes();
+  }
+
+  
+  loginBtn.addEventListener("click", login);
+  signupBtn.addEventListener("click", signup);
+  logoutBtn.addEventListener("click", logout);
+  addNoteBtn.addEventListener("click", addNote);
+
+  signupLink.addEventListener("click", e => { e.preventDefault(); showSignup(); });
+  loginLink.addEventListener("click", e => { e.preventDefault(); showLogin(); });
+
+  
+  const init = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) showHome(session.user.email);
+    else showLogin();
+  };
+
+  init();
+
+</script>
+
+</body>
+</html>
